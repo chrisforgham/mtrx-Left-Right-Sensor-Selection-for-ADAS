@@ -1,0 +1,586 @@
+<meta charset="utf-8">
+<title>ADAS Sensor Side Selection — Prototype</title>
+<style>
+  :root {
+    --app-navy: #2C3A4C;
+    --app-blue: #2F6FED;
+    --app-blue-dim: #E8EFFD;
+    --ink: #1C2733;
+    --ink-soft: #626D79;
+    --ink-faint: #8D97A1;
+    --line: #E3E7EB;
+    --canvas: #EEF1F4;
+    --page-ink: #1F2933;
+    --page-ink-soft: #52606D;
+    --page-line: #DCE3EA;
+    --page-surface: #FFFFFF;
+    --warn-fg: #9A5300;
+    --warn-bg: #FCF1DE;
+    --shadow: 0 1px 2px rgba(31,41,51,0.06), 0 10px 28px rgba(31,41,51,0.08);
+    --phone-shadow: 0 18px 40px rgba(20,26,33,0.16), 0 2px 6px rgba(20,26,33,0.10);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --canvas: #12161B;
+      --page-ink: #E8EDF2;
+      --page-ink-soft: #AAB6C2;
+      --page-line: #2C343C;
+      --page-surface: #1B2126;
+      --warn-fg: #F0A860;
+      --warn-bg: #33260F;
+      --shadow: 0 1px 2px rgba(0,0,0,0.4), 0 12px 28px rgba(0,0,0,0.35);
+      --phone-shadow: 0 18px 40px rgba(0,0,0,0.5), 0 2px 6px rgba(0,0,0,0.3);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --canvas: #12161B; --page-ink: #E8EDF2; --page-ink-soft: #AAB6C2; --page-line: #2C343C;
+    --page-surface: #1B2126; --warn-fg: #F0A860; --warn-bg: #33260F;
+    --shadow: 0 1px 2px rgba(0,0,0,0.4), 0 12px 28px rgba(0,0,0,0.35);
+    --phone-shadow: 0 18px 40px rgba(0,0,0,0.5), 0 2px 6px rgba(0,0,0,0.3);
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --canvas: #EEF1F4; --page-ink: #1F2933; --page-ink-soft: #52606D; --page-line: #DCE3EA;
+    --page-surface: #FFFFFF; --warn-fg: #9A5300; --warn-bg: #FCF1DE;
+    --shadow: 0 1px 2px rgba(31,41,51,0.06), 0 10px 28px rgba(31,41,51,0.08);
+    --phone-shadow: 0 18px 40px rgba(20,26,33,0.16), 0 2px 6px rgba(20,26,33,0.10);
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--canvas); color: var(--page-ink);
+    font-family: -apple-system, 'SF Pro Text', 'Segoe UI', Roboto, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 { text-wrap: balance; margin: 0; }
+  .tabular { font-variant-numeric: tabular-nums; }
+
+  .page { max-width: 1180px; margin: 0 auto; padding: 28px 24px 64px; display: flex; flex-direction: column; gap: 22px; }
+
+  .masthead { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; flex-wrap: wrap; }
+  .masthead .titles { display: flex; flex-direction: column; gap: 8px; max-width: 660px; }
+  .eyebrow { font-size: 11.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--app-blue); }
+  .masthead h1 { font-size: 25px; font-weight: 700; color: var(--page-ink); }
+  .masthead p { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--page-ink-soft); }
+  .masthead p a { color: inherit; }
+  .meta-pills { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .pill {
+    font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 100px;
+    border: 1px solid var(--page-line); color: var(--page-ink-soft); background: var(--page-surface); white-space: nowrap;
+  }
+  .pill.state-analysis { color: var(--warn-fg); background: var(--warn-bg); border-color: transparent; }
+
+  .switchbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    background: var(--page-surface); border: 1px solid var(--page-line); border-radius: 12px;
+    padding: 14px 18px; box-shadow: var(--shadow); flex-wrap: wrap;
+  }
+  .switchbar .group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .switchbar .label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--page-ink-soft); opacity: 0.75; }
+
+  .segmented { display: inline-flex; background: var(--canvas); border: 1px solid var(--page-line); border-radius: 9px; padding: 3px; gap: 2px; }
+  .segmented button {
+    appearance: none; border: none; background: transparent; cursor: pointer; font-family: inherit;
+    font-size: 13.5px; font-weight: 600; color: var(--page-ink-soft); padding: 7px 14px; border-radius: 7px;
+    transition: background .15s ease, color .15s ease;
+  }
+  .segmented button.active { background: var(--app-blue); color: #fff; }
+  .segmented button:focus-visible { outline: 2px solid var(--app-blue); outline-offset: 2px; }
+  .segmented button:not(.active):hover { color: var(--page-ink); }
+
+  .source-note {
+    display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--page-ink-soft);
+    background: var(--page-surface); border: 1px solid var(--page-line); border-radius: 10px; padding: 10px 14px;
+  }
+  .source-note svg { flex: none; color: var(--app-blue); }
+  .source-note a { color: var(--app-blue); font-weight: 600; text-decoration: none; }
+  .source-note a:hover { text-decoration: underline; }
+
+  /* ---------- phones ---------- */
+  .phones { display: flex; gap: 22px; justify-content: center; flex-wrap: wrap; align-items: flex-start; }
+  .phone-slot { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 300px; }
+  .phone-slot .slot-label { font-size: 12.5px; font-weight: 700; color: var(--page-ink-soft); text-transform: uppercase; letter-spacing: 0.06em; }
+
+  .phone {
+    width: 300px; height: 610px; border-radius: 34px; background: var(--app-navy);
+    box-shadow: var(--phone-shadow); padding: 10px; flex: none;
+  }
+  .phone-screen {
+    width: 100%; height: 100%; border-radius: 26px; background: #fff; overflow: hidden;
+    display: flex; flex-direction: column; position: relative;
+  }
+  .notch {
+    position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+    width: 84px; height: 18px; border-radius: 10px; background: var(--app-navy); z-index: 5;
+  }
+
+  .app-header { background: var(--app-navy); color: #fff; padding: 20px 16px 10px; flex: none; }
+  .app-header-row { display: flex; align-items: center; justify-content: space-between; }
+  .app-header-row svg { color: #cfd8e3; }
+  .app-title { font-size: 15px; font-weight: 700; }
+  .app-subtitle { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 11.5px; color: #b9c3d1; margin-top: 2px; }
+  .app-subtitle b { color: #fff; font-weight: 700; }
+
+  .app-tabs { display: flex; background: #4B5762; flex: none; }
+  .app-tabs button {
+    flex: 1; appearance: none; border: none; background: transparent; cursor: pointer; font-family: inherit;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: #fff;
+    padding: 11px 4px 10px;
+  }
+  .app-tabs button.active { background: #fff; color: var(--ink); font-weight: 700; }
+
+  .app-body { flex: 1; overflow-y: auto; background: #fff; }
+
+  .app-navbar { display: flex; border-top: 1px solid var(--line); background: #fff; flex: none; padding: 7px 0 9px; }
+  .app-navbar .nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--ink-faint); }
+  .app-navbar .nav-item span { font-size: 8.5px; font-weight: 700; letter-spacing: 0.02em; }
+  .app-navbar .nav-item.active { color: var(--app-blue); }
+  .app-navbar .nav-item.active .nav-bar { width: 22px; height: 2.5px; border-radius: 2px; background: var(--app-blue); position: absolute; margin-top: 26px; }
+
+  /* ---- visual tab ---- */
+  .price-total { text-align: center; font-size: 26px; font-weight: 700; color: var(--ink); padding: 14px 0 4px; }
+  .stage-hint { text-align: center; font-size: 10.5px; color: var(--ink-faint); padding-bottom: 4px; }
+  .car-stage { display: flex; justify-content: center; padding: 0 6px; }
+  .car-stage svg { width: 100%; max-width: 232px; height: auto; }
+
+  .sensor circle { fill: #fff; stroke: #9AA5B0; stroke-width: 2; transition: fill .12s ease, stroke .12s ease; }
+  .sensor text { font-size: 9.5px; font-weight: 700; fill: var(--ink); pointer-events: none; }
+  .sensor.selected circle { fill: var(--app-blue); stroke: var(--app-blue); }
+  .sensor.selected text { fill: #fff; }
+  .sensor.interactive { cursor: pointer; }
+  .sensor.static circle { fill: #F2F4F6; stroke: #D7DCE1; }
+  .sensor.static text { fill: #97A1AA; font-size: 8px; }
+  .sensor.combined circle { fill: #F2F4F6; stroke: #9AA5B0; stroke-dasharray: 2.5 2.5; }
+  .sensor.combined text { fill: var(--ink-soft); }
+  .sensor.mini circle { r: 9; }
+  .sensor.mini text { font-size: 7.5px; }
+  .sensor.mini.center circle { r: 10.5; }
+
+  /* ---- list tab ---- */
+  .cat-row { display: flex; gap: 2px; padding: 8px 10px 0; overflow-x: auto; }
+  .cat-pill { flex: none; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; color: var(--ink-faint); padding: 6px 9px 8px; border-bottom: 2px solid transparent; white-space: nowrap; }
+  .cat-pill.active { color: var(--app-blue); border-bottom-color: var(--app-blue); }
+  .cat-search { margin-left: auto; flex: none; color: var(--ink-faint); padding: 4px 8px 0 2px; }
+
+  .section-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 8px; }
+  .section-header span { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+  .section-header svg { color: var(--ink-faint); }
+
+  .svc-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 11px 16px; border-top: 1px solid var(--line);
+    animation: rowIn .18s ease;
+  }
+  @keyframes rowIn { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .svc-row { animation: none; } }
+  .svc-row .name { font-size: 11.5px; font-weight: 700; letter-spacing: 0.01em; color: var(--ink); text-transform: uppercase; }
+  .svc-row .name .side { color: var(--app-blue); }
+  .svc-row .name .sub { display: block; font-size: 10px; font-weight: 600; color: var(--ink-faint); text-transform: none; margin-top: 1px; }
+  .svc-row .right { display: flex; align-items: center; gap: 8px; flex: none; }
+  .svc-row .price { font-size: 11.5px; font-weight: 700; color: var(--ink-soft); }
+  .add-toggle { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid #C3CBD3; display: flex; align-items: center; justify-content: center; color: #9AA5B0; cursor: pointer; flex: none; }
+  .add-toggle.on { background: var(--app-blue); border-color: var(--app-blue); color: #fff; }
+  .add-toggle.static { cursor: default; opacity: 0.55; }
+  .svc-row.problem { background: var(--warn-bg); }
+  .svc-row.problem .name { color: var(--warn-fg); }
+
+  /* ---------- annotation rail ---------- */
+  .rail { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 780px) { .rail { grid-template-columns: 1fr; } }
+  .rail-card { background: var(--page-surface); border: 1px solid var(--page-line); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+  .rail-num { width: 22px; height: 22px; border-radius: 50%; background: var(--app-blue-dim); color: var(--app-blue); font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; margin-bottom: 4px; }
+  .rail-card h3 { font-size: 14px; font-weight: 700; color: var(--page-ink); }
+  .rail-card p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--page-ink-soft); }
+
+  .foot { font-size: 12px; color: var(--page-ink-soft); opacity: 0.85; line-height: 1.6; border-top: 1px solid var(--page-line); padding-top: 16px; }
+  .foot a { color: inherit; }
+</style>
+
+<div class="page">
+
+  <header class="masthead">
+    <div class="titles">
+      <span class="eyebrow">Prototype for design review · Feature 36691</span>
+      <h1>Left/Right Sensor Selection for ADAS Billing</h1>
+      <p>Lives in the iOS/Android ADAS module — <b>Visual tab</b> and <b>List tab</b>. Today one touch point (and one list row) stands for both sensors, so a single-side job can't be billed as one. This click-through shows left / right / both selection carrying through from the vehicle visual to the service list.</p>
+    </div>
+    <div class="meta-pills">
+      <span class="pill">MTRX · Product</span>
+      <span class="pill state-analysis">State: Analysis</span>
+      <span class="pill">Priority 2</span>
+    </div>
+  </header>
+
+  <div class="source-note">
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="1" y="1" width="14" height="14" rx="3" stroke="currentColor" stroke-width="1.3"/><path d="M5 8h6M8 5v6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+    <span>Layout, header, tab, and row styling below are traced from the real ADAS module frames in <a href="https://www.figma.com/design/atT908QVV8umfwLY2oCidN/Visual-Design--Dev-Handoff-?node-id=5909-45605&m=dev" target="_blank" rel="noopener">Visual Design (Dev Handoff)</a> — sensor codes (FCR, FR, BSR, etc.), the Visual/List/Document tabs, and the category list are the current shipped design. Colors are eyeballed from screenshots, not pulled from design tokens — exact hex/spacing needs a pass in Figma Dev Mode.</span>
+  </div>
+
+  <div class="switchbar">
+    <div class="group">
+      <span class="label">View</span>
+      <div class="segmented" id="modeSwitch">
+        <button data-mode="current" class="active">Current behavior</button>
+        <button data-mode="proposed">Proposed behavior</button>
+      </div>
+    </div>
+    <div class="group">
+      <span class="label">Vehicle</span>
+      <div class="segmented" id="vehicleSwitch">
+        <button data-vehicle="standard" class="active">Standard (rear BSR only)</button>
+        <button data-vehicle="fseries">F-150 / Mustang (front + rear)</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="phones">
+    <div class="phone-slot">
+      <span class="slot-label">Visual tab</span>
+      <div class="phone">
+        <div class="phone-screen">
+          <div class="notch"></div>
+          <div class="app-header">
+            <div class="app-header-row">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 3 5 8l5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span class="app-title">ADAS</span>
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="3.2" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.8" cy="8" r="1.3" fill="currentColor"/></svg>
+            </div>
+            <div class="app-subtitle">Insurance Pricing&nbsp;<b>Allstate ▾</b></div>
+          </div>
+          <div class="app-tabs">
+            <button class="active">VISUAL</button>
+            <button>LIST</button>
+            <button>DOCUMENT</button>
+          </div>
+          <div class="app-body">
+            <div class="price-total tabular" id="priceVisual">$0.00</div>
+            <div class="stage-hint" id="stageHint">One combined point — can't isolate a side</div>
+            <div class="car-stage">
+              <svg viewBox="0 0 260 460" aria-label="Top-down vehicle diagram with sensor touch points">
+                <defs>
+                  <linearGradient id="bodyGrad" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#C7CDD2" />
+                    <stop offset="16%" stop-color="#F1F3F5" />
+                    <stop offset="50%" stop-color="#B7BEC4" />
+                    <stop offset="83%" stop-color="#EEF0F2" />
+                    <stop offset="100%" stop-color="#ACB4BA" />
+                  </linearGradient>
+                  <linearGradient id="glassGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#4E5C66" />
+                    <stop offset="100%" stop-color="#2A353D" />
+                  </linearGradient>
+                  <radialGradient id="ringGrad" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#98A3AB" stop-opacity="0.32" />
+                    <stop offset="100%" stop-color="#98A3AB" stop-opacity="0" />
+                  </radialGradient>
+                  <filter id="softShadow" x="-60%" y="-60%" width="220%" height="220%">
+                    <feDropShadow dx="0" dy="1.2" stdDeviation="1.4" flood-color="#1C2733" flood-opacity="0.28" />
+                  </filter>
+                </defs>
+
+                <!-- ambient radar-range rings, decorative -->
+                <circle cx="62" cy="115" r="92" fill="url(#ringGrad)" />
+                <circle cx="200" cy="110" r="92" fill="url(#ringGrad)" />
+                <circle cx="46" cy="272" r="88" fill="url(#ringGrad)" />
+                <circle cx="216" cy="272" r="88" fill="url(#ringGrad)" />
+                <circle cx="66" cy="420" r="92" fill="url(#ringGrad)" />
+                <circle cx="196" cy="415" r="92" fill="url(#ringGrad)" />
+
+                <!-- car body: tapered nose, squared-off rounded rear -->
+                <path d="M130,70 C92,70 62,96 60,125 L60,420 C60,440 76,452 95,452 L165,452 C184,452 200,440 200,420 L200,125 C198,96 168,70 130,70 Z"
+                  fill="url(#bodyGrad)" stroke="#9FA8AF" stroke-width="1" />
+                <rect x="46" y="132" width="12" height="20" rx="5" fill="#A7AFB6" stroke="#9199A0" stroke-width="0.5" />
+                <rect x="202" y="132" width="12" height="20" rx="5" fill="#A7AFB6" stroke="#9199A0" stroke-width="0.5" />
+                <path d="M92,150 Q131,140 168,150 L173,204 Q131,214 89,204 Z" fill="url(#glassGrad)" />
+                <path d="M90,352 Q131,344 170,352 L166,406 Q131,414 94,406 Z" fill="url(#glassGrad)" />
+                <line x1="131" y1="204" x2="131" y2="352" stroke="#D2D8DC" stroke-width="2" />
+
+                <!-- static context sensors -->
+                <g class="sensor static" filter="url(#softShadow)"><circle cx="131" cy="146" r="14" /><text x="131" y="149" text-anchor="middle">PDS-F</text></g>
+                <g class="sensor static" filter="url(#softShadow)"><circle cx="131" cy="176" r="14" /><text x="131" y="179" text-anchor="middle">WC</text></g>
+                <g class="sensor static" filter="url(#softShadow)"><circle cx="100" cy="228" r="14" /><text x="100" y="231" text-anchor="middle">SAS</text></g>
+                <g class="sensor static" filter="url(#softShadow)"><circle cx="164" cy="246" r="14" /><text x="164" y="249" text-anchor="middle">SWS</text></g>
+                <g class="sensor static" filter="url(#softShadow)"><circle cx="131" cy="272" r="14" /><text x="131" y="275" text-anchor="middle">360</text></g>
+                <g class="sensor static" filter="url(#softShadow)"><circle cx="131" cy="380" r="14" /><text x="131" y="383" text-anchor="middle">PDS-R</text></g>
+                <g class="sensor static" filter="url(#softShadow)"><circle cx="108" cy="426" r="14" /><text x="108" y="429" text-anchor="middle">RC</text></g>
+
+                <!-- FRONT RADAR (FR) zone -->
+                <g id="fr-combined" class="sensor combined" filter="url(#softShadow)"><circle cx="160" cy="90" r="15" /><text x="160" y="93" text-anchor="middle">FR</text></g>
+                <g id="fr-left" class="sensor mini interactive" data-zone="fr" data-side="left" filter="url(#softShadow)"><circle cx="145" cy="90" /><text x="145" y="93" text-anchor="middle">L</text></g>
+                <g id="fr-both" class="sensor mini center interactive" data-zone="fr" filter="url(#softShadow)"><circle cx="160" cy="90" /><text x="160" y="93" text-anchor="middle">B</text></g>
+                <g id="fr-right" class="sensor mini interactive" data-zone="fr" data-side="right" filter="url(#softShadow)"><circle cx="175" cy="90" /><text x="175" y="93" text-anchor="middle">R</text></g>
+
+                <!-- FRONT CORNER RADAR (FCR) zone -->
+                <g id="fcr-combined" class="sensor combined" filter="url(#softShadow)"><circle cx="100" cy="98" r="15" /><text x="100" y="101" text-anchor="middle">FCR</text></g>
+                <g id="fcr-left" class="sensor mini interactive" data-zone="fcr" data-side="left" filter="url(#softShadow)"><circle cx="85" cy="98" /><text x="85" y="101" text-anchor="middle">L</text></g>
+                <g id="fcr-both" class="sensor mini center interactive" data-zone="fcr" filter="url(#softShadow)"><circle cx="100" cy="98" /><text x="100" y="101" text-anchor="middle">B</text></g>
+                <g id="fcr-right" class="sensor mini interactive" data-zone="fcr" data-side="right" filter="url(#softShadow)"><circle cx="115" cy="98" /><text x="115" y="101" text-anchor="middle">R</text></g>
+
+                <!-- BLIND SPOT RADAR (BSR) zone — today's single point, bottom-right -->
+                <g id="bsr-combined" class="sensor combined" filter="url(#softShadow)"><circle cx="156" cy="418" r="15" /><text x="156" y="421" text-anchor="middle">BSR</text></g>
+                <g id="bsr-left" class="sensor mini interactive" data-zone="bsr" data-side="left" filter="url(#softShadow)"><circle cx="141" cy="418" /><text x="141" y="421" text-anchor="middle">L</text></g>
+                <g id="bsr-both" class="sensor mini center interactive" data-zone="bsr" filter="url(#softShadow)"><circle cx="156" cy="418" /><text x="156" y="421" text-anchor="middle">B</text></g>
+                <g id="bsr-right" class="sensor mini interactive" data-zone="bsr" data-side="right" filter="url(#softShadow)"><circle cx="171" cy="418" /><text x="171" y="421" text-anchor="middle">R</text></g>
+              </svg>
+            </div>
+          </div>
+          <div class="app-navbar">
+            <div class="nav-item active"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M3 13l2-6a2 2 0 0 1 2-1h10a2 2 0 0 1 2 1l2 6M3 13v5a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-5M3 13h18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>VEHICLE INFO</span><div class="nav-bar"></div></div>
+            <div class="nav-item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M14.7 6.3a4 4 0 0 1-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 1 5.4-5.4l-3 3-2-2 3-3Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span>SERVICES</span></div>
+            <div class="nav-item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><rect x="3" y="7" width="18" height="13" rx="2" stroke="currentColor" stroke-width="1.4"/><path d="M8 7 10 4h4l2 3" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="12" cy="13.5" r="3.2" stroke="currentColor" stroke-width="1.4"/></svg><span>MEDIA</span></div>
+            <div class="nav-item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M8 6h5.5a2.5 2.5 0 0 1 0 5H8m0 0h6a2.5 2.5 0 0 1 0 5H8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>COM PRICING</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="phone-slot">
+      <span class="slot-label">List tab</span>
+      <div class="phone">
+        <div class="phone-screen">
+          <div class="notch"></div>
+          <div class="app-header">
+            <div class="app-header-row">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 3 5 8l5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span class="app-title">ADAS</span>
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="3.2" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.8" cy="8" r="1.3" fill="currentColor"/></svg>
+            </div>
+            <div class="app-subtitle">Insurance Pricing&nbsp;<b>Allstate ▾</b></div>
+          </div>
+          <div class="app-tabs">
+            <button>VISUAL</button>
+            <button class="active">LIST</button>
+            <button>DOCUMENT</button>
+          </div>
+          <div class="app-body">
+            <div class="cat-row">
+              <span class="cat-pill active">ADAS</span>
+              <span class="cat-pill">DIAGNOSTICS</span>
+              <span class="cat-pill">LIGHTING</span>
+              <span class="cat-pill">STEERING</span>
+              <svg class="cat-search" width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.4"/><path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            </div>
+            <div class="price-total tabular" id="priceList">$0.00</div>
+            <div class="section-header">
+              <span>ADAS</span>
+              <svg width="11" height="7" viewBox="0 0 12 8" fill="none"><path d="M1 1l5 5 5-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div id="listRows"></div>
+          </div>
+          <div class="app-navbar">
+            <div class="nav-item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M3 13l2-6a2 2 0 0 1 2-1h10a2 2 0 0 1 2 1l2 6M3 13v5a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-5M3 13h18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>VEHICLE INFO</span></div>
+            <div class="nav-item active"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M14.7 6.3a4 4 0 0 1-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 1 5.4-5.4l-3 3-2-2 3-3Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span>SERVICES</span><div class="nav-bar"></div></div>
+            <div class="nav-item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><rect x="3" y="7" width="18" height="13" rx="2" stroke="currentColor" stroke-width="1.4"/><path d="M8 7 10 4h4l2 3" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="12" cy="13.5" r="3.2" stroke="currentColor" stroke-width="1.4"/></svg><span>MEDIA</span></div>
+            <div class="nav-item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M8 6h5.5a2.5 2.5 0 0 1 0 5H8m0 0h6a2.5 2.5 0 0 1 0 5H8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>COM PRICING</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="rail">
+    <div class="rail-card">
+      <span class="rail-num">1</span>
+      <h3>One point, one row, two meanings</h3>
+      <p>BSR sits on the right side of the Visual tab's car diagram but silently represents both sensors — and the List tab has exactly one "Blind Spot Radar" row to match. Neither can isolate a side today.</p>
+    </div>
+    <div class="rail-card">
+      <span class="rail-num">2</span>
+      <h3>Side-aware, on both surfaces</h3>
+      <p>Tapping Left, Right, or Both on the vehicle visual writes a distinct row in the List tab (and vice versa) — the side carries through to the invoice instead of getting collapsed.</p>
+    </div>
+    <div class="rail-card">
+      <span class="rail-num">3</span>
+      <h3>Same fix, front and rear</h3>
+      <p>FR (front radar) and FCR (front corner radar) on the F-150 / Mustang have the identical single-point gap up front — toggle "Vehicle" above to see both zones split.</p>
+    </div>
+  </section>
+
+  <p class="foot">Prototype only — not final visuals. Screen chrome, tab structure, sensor codes (FCR, FR, PDS-F, WC, SAS, SWS, 360, PDS-R, BSR, RC), and the ADAS category list are traced from the real Visual and List tab frames in the linked Figma file; colors and spacing are approximated from screenshots for this mockup, not exported tokens. The Left/Right/Both cluster interaction itself is net-new — there's no existing implementation to match. For discussion with Design ahead of Feature 36691 spec work, not implementation-ready.</p>
+
+</div>
+
+<script>
+(function () {
+  var state = {
+    mode: 'current',
+    vehicle: 'standard',
+    bsr: { left: false, right: true },
+    fr: { left: false, right: false },
+    fcr: { left: false, right: false }
+  };
+
+  var PRICES = { bsr: 129, fr: 189, fcr: 149 };
+  var LABELS = { bsr: 'Blind Spot Radar', fr: 'Front Radar', fcr: 'Front Corner Radar' };
+
+  function setMode(mode) {
+    state.mode = mode;
+    document.querySelectorAll('#modeSwitch button').forEach(function (b) { b.classList.toggle('active', b.dataset.mode === mode); });
+    render();
+  }
+  function setVehicle(vehicle) {
+    state.vehicle = vehicle;
+    document.querySelectorAll('#vehicleSwitch button').forEach(function (b) { b.classList.toggle('active', b.dataset.vehicle === vehicle); });
+    render();
+  }
+  function toggleSide(zone, side) {
+    if (state.mode !== 'proposed') return;
+    if (zone !== 'bsr' && state.vehicle !== 'fseries') return;
+    state[zone][side] = !state[zone][side];
+    render();
+  }
+  function toggleBoth(zone) {
+    if (state.mode !== 'proposed') return;
+    if (zone !== 'bsr' && state.vehicle !== 'fseries') return;
+    var z = state[zone];
+    var bothOn = z.left && z.right;
+    z.left = !bothOn; z.right = !bothOn;
+    render();
+  }
+
+  document.getElementById('modeSwitch').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) setMode(b.dataset.mode); });
+  document.getElementById('vehicleSwitch').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) setVehicle(b.dataset.vehicle); });
+
+  ['fr-left', 'fr-right', 'fcr-left', 'fcr-right', 'bsr-left', 'bsr-right'].forEach(function (id) {
+    var el = document.getElementById(id);
+    el.addEventListener('click', function () { toggleSide(el.dataset.zone, el.dataset.side); });
+    el.setAttribute('tabindex', '0'); el.setAttribute('role', 'button');
+    el.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSide(el.dataset.zone, el.dataset.side); } });
+  });
+  ['fr-both', 'fcr-both', 'bsr-both'].forEach(function (id) {
+    var el = document.getElementById(id);
+    el.addEventListener('click', function () { toggleBoth(el.dataset.zone); });
+    el.setAttribute('tabindex', '0'); el.setAttribute('role', 'button');
+    el.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleBoth(el.dataset.zone); } });
+  });
+
+  function money(n) { return '$' + n.toFixed(2); }
+  function total() {
+    var isCurrent = state.mode === 'current';
+    var sum = 0;
+    if (isCurrent) {
+      sum += PRICES.bsr;
+      if (state.vehicle === 'fseries') sum += PRICES.fr + PRICES.fcr;
+      return sum;
+    }
+    ['bsr', 'fr', 'fcr'].forEach(function (zone) {
+      if (zone !== 'bsr' && state.vehicle !== 'fseries') return;
+      if (state[zone].left) sum += PRICES[zone];
+      if (state[zone].right) sum += PRICES[zone];
+    });
+    return sum;
+  }
+
+  function renderCar() {
+    var isCurrent = state.mode === 'current';
+    var showFront = state.vehicle === 'fseries';
+
+    ['fr', 'fcr'].forEach(function (zone) {
+      ['combined', 'left', 'both', 'right'].forEach(function (part) {
+        document.getElementById(zone + '-' + part).style.display = showFront ? '' : 'none';
+      });
+    });
+
+    ['bsr', 'fr', 'fcr'].forEach(function (zone) {
+      var combined = document.getElementById(zone + '-combined');
+      var left = document.getElementById(zone + '-left');
+      var both = document.getElementById(zone + '-both');
+      var right = document.getElementById(zone + '-right');
+      combined.style.display = isCurrent ? '' : 'none';
+      [left, both, right].forEach(function (el) { el.style.display = isCurrent ? 'none' : ''; });
+      if (!isCurrent) {
+        left.classList.toggle('selected', state[zone].left);
+        right.classList.toggle('selected', state[zone].right);
+        both.classList.toggle('selected', state[zone].left && state[zone].right);
+      }
+    });
+
+    document.getElementById('stageHint').textContent = isCurrent
+      ? 'One combined point — can’t isolate a side'
+      : 'Tap L, R, or B — updates the List tab live';
+  }
+
+  function svcRow(zone, side) {
+    var priceStr = money(PRICES[zone]);
+    return (
+      '<div class="svc-row">' +
+        '<div class="name">' + LABELS[zone].toUpperCase() + ' <span class="side">— ' + (side === 'left' ? 'LEFT' : 'RIGHT') + '</span></div>' +
+        '<div class="right"><span class="price tabular">' + priceStr + '</span><span class="add-toggle on"><svg width="11" height="9" viewBox="0 0 12 10" fill="none"><path d="M1 5l3.5 3.5L11 1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>' +
+      '</div>'
+    );
+  }
+  function staticRow(label, opts) {
+    opts = opts || {};
+    return (
+      '<div class="svc-row' + (opts.problem ? ' problem' : '') + '">' +
+        '<div class="name">' + label + (opts.sub ? '<span class="sub">' + opts.sub + '</span>' : '') + '</div>' +
+        '<div class="right">' + (opts.price ? '<span class="price tabular">' + money(opts.price) + '</span>' : '') +
+          '<span class="add-toggle' + (opts.on ? ' on' : '') + ' static">' +
+          (opts.on ? '<svg width="11" height="9" viewBox="0 0 12 10" fill="none"><path d="M1 5l3.5 3.5L11 1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>') +
+          '</span></div>' +
+      '</div>'
+    );
+  }
+
+  function renderList() {
+    var isCurrent = state.mode === 'current';
+    var showFront = state.vehicle === 'fseries';
+    var out = '';
+
+    if (showFront) {
+      if (isCurrent) {
+        out += staticRow('FRONT RADAR', { problem: true, sub: 'No side attribution', price: PRICES.fr, on: true });
+      } else {
+        if (state.fr.left) out += svcRow('fr', 'left');
+        if (state.fr.right) out += svcRow('fr', 'right');
+        if (!state.fr.left && !state.fr.right) out += staticRow('FRONT RADAR');
+      }
+    } else {
+      out += staticRow('FRONT RADAR');
+    }
+
+    out += staticRow('WINDSHIELD CAMERA');
+
+    if (showFront) {
+      if (isCurrent) {
+        out += staticRow('FRONT CORNER RADAR', { problem: true, sub: 'No side attribution', price: PRICES.fcr, on: true });
+      } else {
+        if (state.fcr.left) out += svcRow('fcr', 'left');
+        if (state.fcr.right) out += svcRow('fcr', 'right');
+        if (!state.fcr.left && !state.fcr.right) out += staticRow('FRONT CORNER RADAR');
+      }
+    } else {
+      out += staticRow('FRONT CORNER RADAR');
+    }
+
+    out += staticRow('360 SURROUND VIEW');
+
+    if (isCurrent) {
+      out += staticRow('BLIND SPOT RADAR', { problem: true, sub: 'No side attribution', price: PRICES.bsr, on: true });
+    } else {
+      if (state.bsr.left) out += svcRow('bsr', 'left');
+      if (state.bsr.right) out += svcRow('bsr', 'right');
+      if (!state.bsr.left && !state.bsr.right) out += staticRow('BLIND SPOT RADAR');
+    }
+
+    out += staticRow('REAR CAMERA');
+    out += staticRow('PARK DISTANCE SENSORS');
+
+    document.getElementById('listRows').innerHTML = out;
+  }
+
+  function render() {
+    renderCar();
+    renderList();
+    var t = money(total());
+    document.getElementById('priceVisual').textContent = t;
+    document.getElementById('priceList').textContent = t;
+  }
+
+  render();
+})();
+</script>
